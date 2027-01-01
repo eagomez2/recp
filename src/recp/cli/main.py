@@ -231,7 +231,7 @@ def main() -> None:
     except (RecpError, FileNotFoundError) as e:
         exit_error(str(e))
 
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         exit_error("Interrupted", code=130)
 
 
@@ -299,7 +299,12 @@ def _main() -> None:
             os.environ["RECP_RECIPE_FILE"] = os.path.abspath(args.recipe)
 
             # Create and run recipe
-            recipe = Recipe(file=args.recipe, allow_expr=args.unsafe)
+            config = PackageConfig(app_name="recp")
+            recipe = Recipe(
+                file=args.recipe,
+                allow_expr=args.unsafe,
+                keep_prompts=config.prompts_keep
+            )
             returncode = recipe.run(
                 tag=args.tag,
                 step=args.step,
@@ -308,7 +313,7 @@ def _main() -> None:
                 dry_run=args.dry_run,
                 jobs=args.jobs,
                 output=args.output,
-                keep_runs=PackageConfig(app_name="recp").runs_keep
+                keep_runs=config.runs_keep
             )
             sys.exit(returncode)
 

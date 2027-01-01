@@ -111,6 +111,41 @@ def test_required_prompt(write_recipe, capfd, monkeypatch):
     assert captured.err.count("'A' is required") == 2
 
 
+def test_missing_input_fails_before_prompts(write_recipe, monkeypatch):
+    file = write_recipe(
+        "env:\n"
+        "  A: !prompt {message: A}\n"
+        "recipe:\n"
+        "  step:\n"
+        "    env:\n"
+        "      B: !input {name: B_VAR, required: true}\n"
+        "    run: [echo]\n"
+    )
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("prompted"))
+
+    with pytest.raises(SystemExit):
+        run_recipe(file)
+
+
+def test_shared_env_is_prompted_once(write_recipe, capfd, monkeypatch):
+    file = write_recipe(
+        "recipe:\n"
+        "  a:\n"
+        "    env: &env\n"
+        "      A: !prompt {message: A}\n"
+        "    run: ['echo \"a[$A]\"']\n"
+        "  b:\n"
+        "    env: *env\n"
+        "    run: ['echo \"b[$A]\"']\n"
+    )
+    responses = iter(["x"])
+    monkeypatch.setattr("builtins.input", lambda _: next(responses))
+
+    assert run_recipe(file) == 0
+    out = capfd.readouterr().out
+    assert "a[x]\n" in out and "b[x]\n" in out
+
+
 def test_path_prompt(write_recipe, tmp_path, capfd, monkeypatch):
     (tmp_path / "a.WAV").touch()
     (tmp_path / "a.txt").touch()

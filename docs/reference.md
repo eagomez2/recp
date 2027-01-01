@@ -262,6 +262,52 @@ To ask for an existing file or folder, see [Checking files and folders](#checkin
 
 Leading and trailing spaces are removed from the user response. If no input is available (e.g. when running in a batch job), the `default` value is used if there is one, otherwise `recp` stops with an error.
 
+#### Recalling and fixing answers
+
+!!! info
+    These features, and the `history` key, were introduced in version `0.5.0`, so update your `minimum_required_version` if a recipe uses `history` and that key is present.
+
+When a recipe is run in a terminal:
+
+- The ++up++ and ++down++ arrows recall the answers given to the same variable in previous runs of the same recipe file.
+- ++shift+tab++ goes back to the previous prompt, so that its answer can be edited.
+- If there is more than one prompt, `recp` asks to press ++enter++ after the last one. This is the last chance to go back before the commands are run.
+
+For example, a recipe with two prompts looks like this:
+
+```text
+Press shift+tab to go back
+Dataset: corpus
+Model: small
+Press enter to continue or shift+tab to go back: 
+```
+
+Answers are saved as plain text in a single `prompts.json` file shared by all recipes, next to the folder containing the [logs of parallel commands](#following-parallel-commands). Only your user can read it. To keep it small:
+
+- Only the last 5 answers of each variable are kept.
+- Each time a recipe prompts for values in a terminal, `recp` deletes the answers of all recipes that were not run in the last 30 days, or whose file no longer exists.
+
+The number of answers can be changed with the `prompts.keep` setting. If it is `0`, nothing is saved and the existing file is deleted:
+
+```
+recp config --set prompts.keep 0
+```
+
+To only avoid saving the answers of one prompt, e.g. if it contains a password, set its `history` key to `false`. Any answer saved before is deleted the next time the recipe is run.
+
+```yaml
+recipe:
+  step:
+    env:
+      TOKEN: !prompt
+        message: Access token
+        history: false
+    run:
+      - python download.py
+```
+
+If there is no terminal (e.g. in a batch job or if the answers are piped), answers are neither recalled nor saved, and there is no confirmation.
+
 ### Checking files and folders
 
 !!! info

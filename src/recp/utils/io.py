@@ -1,4 +1,5 @@
 import os
+import json
 from glob import glob
 from collections.abc import Callable
 from .collections import make_list
@@ -110,3 +111,41 @@ def get_path_error(
         return f"File {path!r} should have extension " + " or ".join(valid_exts)
 
     return None
+
+
+def write_json(file: str, obj: dict, mode: int = 0o666) -> None:
+    """Writes a `.json` file atomically, so that readers never see a partially
+    written file.
+
+    Args:
+        file (str): Output `.json` file.
+        obj (dict): Data to write.
+        mode (int): File permissions, before applying the user `umask`.
+    """
+    def opener(path: str, flags: int) -> int:
+        return os.open(path, flags, mode)
+
+    tmp_file = f"{file}.{os.getpid()}.tmp"
+
+    with open(tmp_file, "w", encoding="utf-8", opener=opener) as f:
+        json.dump(obj, f, indent=2)
+
+    os.replace(tmp_file, file)
+
+
+def read_json(file: str) -> dict | None:
+    """Reads a `.json` file.
+
+    Args:
+        file (str): Input `.json` file.
+
+    Returns:
+        (dict | None): File data, or `None` if it does not exist or is not
+            valid.
+    """
+    try:
+        with open(file, encoding="utf-8") as f:
+            return json.load(f)
+
+    except (OSError, ValueError):
+        return None

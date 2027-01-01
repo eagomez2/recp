@@ -8,6 +8,7 @@ from .exceptions import (
     FolderNotFoundError,
     RecpError
 )
+from .prompt import clear_history
 
 
 class PackageConfig:
@@ -17,7 +18,7 @@ class PackageConfig:
         app_name (str): Application name.
         app_author (str): Application author name.
     """
-    DEFAULT_PARAMS = {"runs.keep": 20}
+    DEFAULT_PARAMS = {"runs.keep": 20, "prompts.keep": 5}
 
     def __init__(
             self,
@@ -58,6 +59,15 @@ class PackageConfig:
             (int): Number of runs kept.
         """
         return self.config["runs.keep"]
+
+    @property
+    def prompts_keep(self) -> int:
+        """Returns the number of answers kept per `!prompt` variable.
+
+        Returns:
+            (int): Number of answers kept, or `0` if they are not stored.
+        """
+        return self.config["prompts.keep"]
 
     def maybe_reset_default_config(self) -> None:
         """Restores the default package configuration if it does not exist."""
@@ -113,6 +123,21 @@ class PackageConfig:
 
                 if value < 1:
                     raise RecpError("runs.keep should be a positive integer")
+
+                self.config[param] = value
+
+            case "prompts.keep":
+                try:
+                    value = int(value)
+
+                except ValueError:
+                    value = -1
+
+                if value < 0:
+                    raise RecpError("prompts.keep should be 0 or greater")
+
+                if value == 0:
+                    clear_history()
 
                 self.config[param] = value
 

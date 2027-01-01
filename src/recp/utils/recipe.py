@@ -26,6 +26,7 @@ from .parallel import (
     infer_labels,
     resolve_output_mode
 )
+from .prompt import PromptHistory, is_interactive, read_line
 from .runs import RunStore
 
 
@@ -42,6 +43,8 @@ class Recipe:
         preview (bool): If `True`, the `!expr`, `!shell` and `!lines`
             constructors are not evaluated, so that the recipe can be
             inspected without running anything.
+        keep_prompts (int): Number of answers to each `!prompt` constructor
+            that are stored to be recalled in the next runs.
     """
     ROOT_KEY = "recipe"
     ENV_KEY = "env"
@@ -55,7 +58,8 @@ class Recipe:
             self,
             file: str,
             allow_expr: bool = False,
-            preview: bool = False
+            preview: bool = False,
+            keep_prompts: int = 5
     ) -> None:
         super().__init__()
 
@@ -63,6 +67,7 @@ class Recipe:
         self.file = file
         self.allow_expr = allow_expr
         self.preview = preview
+        self.keep_prompts = keep_prompts
 
         # Single timestamp shared by all !now constructors
         self._now = datetime.now()
@@ -518,18 +523,14 @@ class Recipe:
 
         return data
 
-    def _solve_env(self, env: dict, name: str) -> dict:
-        """Solves the `!input` and `!prompt` constructors in an `env` key.
+    def _solve_inputs(self, env: dict, name: str) -> None:
+        """Solves the `!input` constructors in an `env` key.
 
         Args:
             env (dict): Environment variables.
             name (str): Name of the step owning `env`, used in error messages.
-
-        Returns:
-            (dict): Environment variables after solving all constructors.
         """
         for k, v in env.items():
-            # !input constructor
             if (
                 isinstance(v, dict)
                 and v.get("__constructor__") == "!input"
@@ -557,16 +558,14 @@ class Recipe:
                             f"{error}"
                         )
 
-            # !prompt constructor
-            if (
-                isinstance(v, dict)
-                and v.get("__constructor__") == "!prompt"
-            ):
-                env[k] = self._solve_prompt(v, var=k, name=name)
-
-        return env
-
-    def _solve_prompt(self, prompt: dict, var: str, name: str) -> str:
+    def _solve_prompt(
+            self,
+            prompt: dict,
+            var: str,
+            name: str,
+            text: str = "",
+            history: list[str] | None = None
+    ) -> tuple[str, str] | None:
         """Prompts the user until a valid value is given.
 
         Args:
@@ -574,9 +573,13 @@ class Recipe:
             var (str): Name of the variable being prompted.
             name (str): Name of the step owning the variable, used in error
                 messages.
+            text (str): Initial text, that the user can edit.
+            history (list[str] | None): Previous answers to the same prompt.
 
         Returns:
-            (str): Value of the variable.
+            (tuple[str, str] | None): Text typed by the user and resulting
+                value of the variable, or `None` if the user wants to go back
+                to the previous prompt.
         """
         choices = prompt["choices"]
         default = prompt["default"]
@@ -597,16 +600,31 @@ class Recipe:
             hint = f" [*{default}]"
 
         while True:
-            value = self._input(
-                f"{prompt['message']}{hint}: ",
-                default=default,
-                var=var
-            )
+            try:
+                text = read_line(
+                    f"{prompt['message']}{hint}: ",
+                    text=text,
+                    history=history
+                )
 
-            if value == "" and default is not None:
-                value = default
+            except EOFError:
+                if default is None:
+                    print()
+                    exit_error(
+                        f"Could not prompt a value for {var!r} because no "
+                        "input is available"
+                    )
+
+                print(default)
+                text = ""
+
+            if text is None:
+                return None
+
+            value = default if text == "" and default is not None else text
 
             if choices is not None and value not in choices:
+                text = ""
                 continue
 
             if value == "" and prompt["required"]:
@@ -617,7 +635,7 @@ class Recipe:
                 path, error = self._resolve_path(value, prompt)
 
                 if error is None:
-                    return path
+                    return text, path
 
                 # NOTE: Without a terminal nobody can correct the value
                 if not sys.stdin.isatty():
@@ -626,7 +644,7 @@ class Recipe:
                 print_error(error)
                 continue
 
-            return value
+            return text, value
 
     def _resolve_path(
             self,
@@ -648,37 +666,63 @@ class Recipe:
         path = os.path.abspath(self.expandall_recursive(str(value)))
         return path, get_path_error(path, spec["type"], ext=spec.get("ext"))
 
-    def _input(
-            self,
-            message: str,
-            var: str,
-            default: str | None = None
-    ) -> str:
-        """Prompts the user for a value. Leading and trailing spaces are
-        removed from the response.
+    def _solve_prompts(self, prompts: list[tuple[dict, str, str]]) -> None:
+        """Prompts the user for all `!prompt` constructors. The user can go
+        back to fix previous answers, including the last one.
 
         Args:
-            message (str): Message displayed to the user.
-            var (str): Name of the variable being prompted.
-            default (str | None): Value returned if there is no terminal to
-                prompt the user.
-
-        Returns:
-            (str): User response.
+            prompts (list[tuple[dict, str, str]]): `env` containing each
+                prompt, name of the variable and name of the step owning it.
         """
-        try:
-            return input(message).strip()
+        if len(prompts) == 0:
+            return
 
-        except EOFError:
-            if default is not None:
-                print(default)
-                return default
+        interactive = is_interactive()
+        history = (
+            PromptHistory(self.file, keep=self.keep_prompts)
+            if interactive else None
+        )
+        specs = [env[var] for env, var, _ in prompts]
+        answers = [""] * len(prompts)
+        confirm = interactive and len(prompts) > 1
+        idx = 0
 
-            print()
-            exit_error(
-                f"Could not prompt a value for {var!r} because no input is "
-                "available"
+        if confirm:
+            print(style("Press shift+tab to go back", "dim"))
+
+        while idx < len(prompts):
+            env, var, name = prompts[idx]
+            response = self._solve_prompt(
+                specs[idx],
+                var=var,
+                name=name,
+                text=answers[idx],
+                history=history.get(var) if history is not None else None
             )
+
+            if response is None:
+                idx = max(idx - 1, 0)
+                continue
+
+            answers[idx], env[var] = response
+            idx += 1
+
+            if (
+                confirm
+                and idx == len(prompts)
+                and read_line(
+                    "Press enter to continue or shift+tab to go back: "
+                ) is None
+            ):
+                idx -= 1
+
+        if history is not None:
+            history.update({
+                var: answer if spec.get("history", True) else None
+                for (_, var, _), spec, answer in zip(
+                    prompts, specs, answers, strict=True
+                )
+            })
 
     def parse_env(self, data: dict) -> dict:
         """Parse `env` environment key.
@@ -690,15 +734,31 @@ class Recipe:
             (dict): Resulting recipe `.yaml` data after solving all
                 environmental variables in the `env` key.
         """
-        # Recipe-level variables are shared by all steps
-        recipe_env = self._solve_env(
-            data.get(self.ENV_KEY) or {},
-            name=self.ENV_KEY
-        )
+        recipe_env = data.get(self.ENV_KEY) or {}
+        envs = [(self.ENV_KEY, recipe_env)]
 
         for step_name, step in data["recipe"].items():
-            env = self._solve_env(step.get("env") or {}, name=step_name)
-            step["env"] = {**recipe_env, **env}
+            step["env"] = step.get("env") or {}
+
+            # NOTE: With YAML aliases, steps may share the same env
+            if not any(step["env"] is env for _, env in envs):
+                envs.append((step_name, step["env"]))
+
+        # Inputs are solved first so that missing values are reported before
+        # prompting the user
+        for name, env in envs:
+            self._solve_inputs(env, name=name)
+
+        self._solve_prompts([
+            (env, var, name)
+            for name, env in envs
+            for var, v in env.items()
+            if isinstance(v, dict) and v.get("__constructor__") == "!prompt"
+        ])
+
+        # Recipe-level variables are shared by all steps
+        for step in data["recipe"].values():
+            step["env"] = {**recipe_env, **step["env"]}
 
         return data
 

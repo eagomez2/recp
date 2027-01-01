@@ -1,6 +1,5 @@
 import os
 import sys
-import json
 import time
 import shutil
 from datetime import datetime
@@ -8,6 +7,7 @@ from typing import Any
 from platformdirs import PlatformDirs
 from .display import style
 from .exceptions import RecpError
+from .io import read_json, write_json
 from .parallel import collapse_cr, format_duration
 
 
@@ -19,40 +19,6 @@ def get_runs_dir() -> str:
     """
     platform = PlatformDirs(appname="recp", appauthor="Esteban Gómez")
     return os.path.join(platform.user_state_dir, "runs")
-
-
-def _write_json(file: str, obj: dict) -> None:
-    """Writes a `.json` file atomically, so that readers never see a partially
-    written file.
-
-    Args:
-        file (str): Output `.json` file.
-        obj (dict): Data to write.
-    """
-    tmp_file = f"{file}.{os.getpid()}.tmp"
-
-    with open(tmp_file, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=2)
-
-    os.replace(tmp_file, file)
-
-
-def _read_json(file: str) -> dict | None:
-    """Reads a `.json` file.
-
-    Args:
-        file (str): Input `.json` file.
-
-    Returns:
-        (dict | None): File data, or `None` if it does not exist or is not
-            valid.
-    """
-    try:
-        with open(file, encoding="utf-8") as f:
-            return json.load(f)
-
-    except (OSError, ValueError):
-        return None
 
 
 def _pid_alive(pid: int | None) -> bool:
@@ -130,7 +96,7 @@ class RunStore:
             "finished": None,
             "returncode": None
         }
-        _write_json(os.path.join(self.dir, "run.json"), self._meta)
+        write_json(os.path.join(self.dir, "run.json"), self._meta)
         self.prune(keep=keep)
 
     def prune(self, keep: int) -> None:
@@ -163,7 +129,7 @@ class RunStore:
             job (Job): Command whose state is saved.
             step (str): Name of the step of the command.
         """
-        _write_json(
+        write_json(
             os.path.join(self.dir, f"{job.id}.json"),
             {
                 "id": job.id,
@@ -185,7 +151,7 @@ class RunStore:
         """
         self._meta["finished"] = datetime.now().timestamp()
         self._meta["returncode"] = returncode
-        _write_json(os.path.join(self.dir, "run.json"), self._meta)
+        write_json(os.path.join(self.dir, "run.json"), self._meta)
 
 
 def list_runs(root: str | None = None) -> list[str]:
@@ -241,14 +207,14 @@ def load_run(run_id: str | None = None, root: str | None = None) -> dict:
         )
 
     run_dir = os.path.join(root, run_id)
-    run = _read_json(os.path.join(run_dir, "run.json")) or {}
+    run = read_json(os.path.join(run_dir, "run.json")) or {}
     commands = []
 
     for file in os.listdir(run_dir):
         stem, ext = os.path.splitext(file)
 
         if ext == ".json" and stem.isdigit():
-            cmd = _read_json(os.path.join(run_dir, file))
+            cmd = read_json(os.path.join(run_dir, file))
 
             if cmd is not None:
                 cmd["log"] = os.path.join(run_dir, f"{stem}.log")
