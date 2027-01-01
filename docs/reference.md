@@ -258,7 +258,42 @@ recipe:
 !!! info
     The `required` key of `!prompt` was introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
 
+To ask for an existing file or folder, see [Checking files and folders](#checking-files-and-folders).
+
 Leading and trailing spaces are removed from the user response. If no input is available (e.g. when running in a batch job), the `default` value is used if there is one, otherwise `recp` stops with an error.
+
+### Checking files and folders
+
+!!! info
+    The `type` and `ext` keys were introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
+
+By default, the values of `!input` and `!prompt` are not checked. If a value should be the path to an existing file or folder, add the following keys to either constructor:
+
+- `type` is an **optional** key set to `file` or `dir`.
+- `ext` is an **optional** key with one or more valid extensions (e.g. `wav` or `.wav`), ignoring case. It can only be used with `type: file`.
+
+```yaml title="prompt_constructor_example_path.yaml"
+minimum_required_version: 0.5.0
+
+recipe:
+  step:
+    env:
+      AUDIO_FILE: !prompt
+        message: Audio file
+        type: file
+        ext: [wav, flac]
+        required: true
+      OUTPUT_DIR: !prompt
+        message: Existing output folder
+        type: dir
+        default: .
+    run:
+      - echo 'Processing $AUDIO_FILE into $OUTPUT_DIR'
+```
+
+If the value is not valid, `!prompt` shows the reason and asks again, while `!input` stops with an error. `!prompt` also stops with an error if there is no terminal, since the value cannot be corrected. Values that are optional and left empty are not checked.
+
+`~` and environment variables are expanded, and the value is replaced by its absolute path, so it is still valid in steps with a `cwd` key. Do not use these keys for outputs that do not exist yet.
 
 ### !split constructor
 The `!split` constructor splits a `str` by whitespace into a `list` of `str`. It is useful to pass multiple values to a modifier.

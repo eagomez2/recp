@@ -111,6 +111,72 @@ def test_required_prompt(write_recipe, capfd, monkeypatch):
     assert captured.err.count("'A' is required") == 2
 
 
+def test_path_prompt(write_recipe, tmp_path, capfd, monkeypatch):
+    (tmp_path / "a.WAV").touch()
+    (tmp_path / "a.txt").touch()
+    (tmp_path / "sub").mkdir()
+    file = write_recipe(
+        "recipe:\n"
+        "  step:\n"
+        "    cwd: sub\n"
+        "    env:\n"
+        "      F: !prompt {message: F, type: file, ext: [wav, .flac]}\n"
+        "      D: !prompt {message: D, type: dir}\n"
+        "      O: !prompt {message: O, type: file}\n"
+        "    run: ['echo \"[$F][$D][$O]\"']\n"
+    )
+    responses = iter(["no.wav", "a.txt", "sub", "a.WAV", "a.txt", "sub", ""])
+    monkeypatch.setattr("builtins.input", lambda _: next(responses))
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+
+    assert run_recipe(file) == 0
+    captured = capfd.readouterr()
+    assert f"[{tmp_path}/a.WAV][{tmp_path}/sub][]\n" in captured.out
+    assert captured.err.count("not found") == 3
+    assert "should have extension .wav or .flac" in captured.err
+
+
+def test_path_prompt_without_terminal(write_recipe, monkeypatch):
+    def no_input(_):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_input)
+    file = write_recipe(
+        "env:\n"
+        "  F: !prompt {message: F, type: file, default: missing.wav}\n"
+        "recipe:\n"
+        "  step:\n"
+        "    run: [echo]\n"
+    )
+
+    with pytest.raises(SystemExit):
+        run_recipe(file)
+
+
+def test_path_input(write_recipe, tmp_path, capfd, monkeypatch):
+    (tmp_path / "a.wav").touch()
+    file = write_recipe(
+        "env:\n"
+        "  F: !input {name: F_VAR, type: file, ext: [wav]}\n"
+        "recipe:\n"
+        "  step:\n"
+        "    run: ['echo \"[$F]\"']\n"
+    )
+
+    assert run_recipe(file) == 0
+    assert "[]\n" in capfd.readouterr().out
+
+    monkeypatch.setenv("F_VAR", "a.wav")
+    assert run_recipe(file) == 0
+    assert f"[{tmp_path}/a.wav]\n" in capfd.readouterr().out
+
+    monkeypatch.setenv("F_VAR", "recipe.yaml")
+    with pytest.raises(SystemExit):
+        run_recipe(file)
+
+    assert "'F_VAR'" in capfd.readouterr().err
+
+
 def test_prompt_without_input(write_recipe, monkeypatch):
     def no_input(_):
         raise EOFError
@@ -323,6 +389,10 @@ def test_parallel_failure(write_recipe, capfd):
         "recipe:\n  step:\n    parallel: 0\n    run: [echo]\n",
         "recipe:\n  step:\n    run: [{cmd: echo, apply: [{fn: nope}]}]\n",
         "recipe: [\n",
+        "env: {A: !input {name: A, type: int}}\n"
+        "recipe:\n  step:\n    run: [echo]\n",
+        "env: {A: !prompt {message: A, ext: wav}}\n"
+        "recipe:\n  step:\n    run: [echo]\n",
     ]
 )
 def test_invalid_recipes(write_recipe, content):

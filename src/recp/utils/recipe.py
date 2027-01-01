@@ -12,6 +12,7 @@ from .collections import (
     temp_env
 )
 from .apply import get_apply_registry
+from .io import get_path_error
 from .display import (
     exit_error,
     print_error,
@@ -139,8 +140,9 @@ class Recipe:
         # NOTE: This constructor is not solved here because steps must be
         # first filtered to solve only necessary constructors
         if isinstance(node, yaml.nodes.MappingNode):
-            map = loader.construct_mapping(node)
+            map = loader.construct_mapping(node, deep=True)
             map["__constructor__"] = "!input"
+            self._validate_path_keys(map, node)
 
             if "name" not in map:
                 exit_error(
@@ -199,7 +201,30 @@ class Recipe:
         if map["default"] is not None:
             map["default"] = str(map["default"])
 
+        self._validate_path_keys(map, node)
         return map
+
+    def _validate_path_keys(self, map: dict, node: yaml.nodes.Node) -> None:
+        """Validates the `type` and `ext` keys of a `!input` or `!prompt`
+        constructor, and turns `ext` into a list of `str`.
+
+        Args:
+            map (dict): Data of the constructor.
+            node (yaml.nodes.Node): Node of the constructor.
+        """
+        location = (
+            f"{map['__constructor__']} constructor at line "
+            f"{node.start_mark.line + 1} in recipe file {self.file!r}"
+        )
+
+        if map.get("type") not in (None, "file", "dir"):
+            exit_error(f"'type' of {location} should be 'file' or 'dir'")
+
+        if map.get("ext") is not None:
+            if map.get("type") != "file":
+                exit_error(f"'ext' of {location} requires 'type: file'")
+
+            map["ext"] = [str(e) for e in make_list(map["ext"])]
 
     def _yaml_split_constructor(
             self,
@@ -523,68 +548,105 @@ class Recipe:
                 else:
                     env[k] = var
 
+                if v.get("type") is not None and env[k]:
+                    env[k], error = self._resolve_path(env[k], v)
+
+                    if error is not None:
+                        exit_error(
+                            f"Invalid value of {v['name']!r} in {name!r}: "
+                            f"{error}"
+                        )
+
             # !prompt constructor
             if (
                 isinstance(v, dict)
                 and v.get("__constructor__") == "!prompt"
             ):
-                if v["choices"] is not None:
-                    # Check default is valid if any
-                    if v["default"] is not None:
-                        if v["default"] not in v["choices"]:
-                            exit_error(
-                                f"default choice {v['default']!r} of "
-                                f"{k!r} in {name!r} not found in choices"
-                            )
-
-                        choices_repr = [
-                            c if c != v["default"] else f"*{c}"
-                            for c in v["choices"]
-                        ]
-                        choices_repr =\
-                            " [" + "/".join(choices_repr) + "]"
-
-                    else:
-                        choices_repr =\
-                            " [" + "/".join(v["choices"]) + "]"
-
-                    while True:
-                        choice = self._input(
-                            f"{v['message']}{choices_repr}: ",
-                            default=v["default"],
-                            var=k
-                        )
-
-                        if choice == "" and v["default"] is not None:
-                            choice = v["default"]
-
-                        if choice in v["choices"]:
-                            env[k] = choice
-                            break
-
-                else:
-                    if v.get("default") is not None:
-                        response = self._input(
-                            f"{v['message']} [*{v['default']}]: ",
-                            default=v["default"],
-                            var=k
-                        )
-
-                        env[k] = (
-                            v['default'] if response == ""
-                            else response
-                        )
-
-                    else:
-                        while True:
-                            env[k] = self._input(f"{v['message']}: ", var=k)
-
-                            if env[k] != "" or not v["required"]:
-                                break
-
-                            print_error(f"A value for {k!r} is required")
+                env[k] = self._solve_prompt(v, var=k, name=name)
 
         return env
+
+    def _solve_prompt(self, prompt: dict, var: str, name: str) -> str:
+        """Prompts the user until a valid value is given.
+
+        Args:
+            prompt (dict): Data of the `!prompt` constructor.
+            var (str): Name of the variable being prompted.
+            name (str): Name of the step owning the variable, used in error
+                messages.
+
+        Returns:
+            (str): Value of the variable.
+        """
+        choices = prompt["choices"]
+        default = prompt["default"]
+        hint = ""
+
+        if choices is not None:
+            # Check default is valid if any
+            if default is not None and default not in choices:
+                exit_error(
+                    f"default choice {default!r} of {var!r} in {name!r} not "
+                    "found in choices"
+                )
+
+            choices_repr = [f"*{c}" if c == default else c for c in choices]
+            hint = f" [{'/'.join(choices_repr)}]"
+
+        elif default is not None:
+            hint = f" [*{default}]"
+
+        while True:
+            value = self._input(
+                f"{prompt['message']}{hint}: ",
+                default=default,
+                var=var
+            )
+
+            if value == "" and default is not None:
+                value = default
+
+            if choices is not None and value not in choices:
+                continue
+
+            if value == "" and prompt["required"]:
+                print_error(f"A value for {var!r} is required")
+                continue
+
+            if value != "" and prompt.get("type") is not None:
+                path, error = self._resolve_path(value, prompt)
+
+                if error is None:
+                    return path
+
+                # NOTE: Without a terminal nobody can correct the value
+                if not sys.stdin.isatty():
+                    exit_error(f"Invalid value of {var!r}: {error}")
+
+                print_error(error)
+                continue
+
+            return value
+
+    def _resolve_path(
+            self,
+            value: str,
+            spec: dict
+    ) -> tuple[str, str | None]:
+        """Resolves and checks a value that should be an existing path.
+
+        Args:
+            value (str): Value given by the user.
+            spec (dict): Data of the constructor, with a `type` key and an
+                optional `ext` key.
+
+        Returns:
+            (tuple[str, str | None]): Absolute path, which does not depend on
+                the `cwd` of a step, and the reason why it is not valid, if
+                any.
+        """
+        path = os.path.abspath(self.expandall_recursive(str(value)))
+        return path, get_path_error(path, spec["type"], ext=spec.get("ext"))
 
     def _input(
             self,

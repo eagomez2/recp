@@ -1,0 +1,16 @@
+minimum_required_version: 0.5.0
+
+recipe:
+  step:
+    env:
+      AUDIO_FILE: !prompt
+        message: Audio file
+        type: file
+        ext: [wav, flac]
+        required: true
+      OUTPUT_DIR: !prompt
+        message: Existing output folder
+        type: dir
+        default: .
+    run:
+      - echo 'Processing $AUDIO_FILE into $OUTPUT_DIR'

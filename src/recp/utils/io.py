@@ -78,3 +78,35 @@ def get_dir_files(
         all_files.remove(flagged_file)
 
     return sorted(all_files, key=key)
+
+
+def get_path_error(
+        path: str,
+        type: str,
+        ext: list[str] | None = None
+) -> str | None:
+    """Checks that a path exists and has the expected type and extension.
+
+    Args:
+        path (str): Path to check.
+        type (str): Either `file` or `dir`.
+        ext (list[str] | None): Valid file extensions, with or without a
+            leading dot and ignoring case. If `None`, any extension is valid.
+
+    Returns:
+        (str | None): Reason why the path is not valid, or `None` if it is.
+    """
+    if type == "dir":
+        return None if os.path.isdir(path) else f"Folder {path!r} not found"
+
+    if not os.path.isfile(path):
+        return f"File {path!r} not found"
+
+    valid_exts = [f".{e.lstrip('.')}" for e in ext or []]
+
+    if valid_exts and not path.lower().endswith(
+        tuple(e.lower() for e in valid_exts)
+    ):
+        return f"File {path!r} should have extension " + " or ".join(valid_exts)
+
+    return None
