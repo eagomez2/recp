@@ -1,0 +1,19 @@
+minimum_required_version: 0.5.0
+
+env:
+  MODE: !input {name: MODE, default: eval}
+  GPU: !input {name: GPU, default: "y"}
+  DEBUG: !input {name: DEBUG, default: "n"}
+
+recipe:
+  step:
+    run:
+      - cmd: echo 'The command has been executed'
+        apply:
+          - fn: run_if
+            args:
+              any:
+                - {var: $MODE, value: train}
+                - all:
+                    - {var: $GPU, value: y}
+                    - not: {var: $DEBUG, value: y}

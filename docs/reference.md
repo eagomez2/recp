@@ -865,12 +865,17 @@ I tend to repeat myself
 ```
 
 ### run_if
-Runs a command only if a variable matches a given value.
+Runs a command only if a condition is met. In its simplest form, the condition compares a variable with one or more values.
 
-| Name    | Type   | Description                            |
-|---------|--------|----------------------------------------|
-| `var`   | `str`  | Number of times to repeat the command. |
-| `value` | `str`  | Expected value to run the command.     |
+| Name    | Type              | Description                                                          |
+|---------|-------------------|----------------------------------------------------------------------|
+| `var`   | `str`             | Variable to compare.                                                 |
+| `value` | `str | List[str]` | Expected value. If it is a `list`, any of its values is accepted.    |
+| `any`   | `List[dict]`      | List of conditions where at least one should be met (OR).            |
+| `all`   | `List[dict]`      | List of conditions where all of them should be met (AND).            |
+| `not`   | `dict`            | Condition that should not be met (NOT).                              |
+
+Use either `var` and `value`, or only one of `any`, `all` and `not`.
 
 Example:
 
@@ -895,6 +900,35 @@ Result:
 
 ```text
 The command has been executed
+```
+
+#### Combined conditions
+
+!!! info
+    The `any`, `all` and `not` keys were introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
+
+Each condition inside `any`, `all` and `not` has the same form as the arguments of `run_if`, so they can be nested. For example, this command is run if `MODE` is `train`, or if `GPU` is `y` and `DEBUG` is not `y`:
+
+```yaml title="run_if_example.yaml"
+minimum_required_version: 0.5.0
+
+env:
+  MODE: !input {name: MODE, default: eval}
+  GPU: !input {name: GPU, default: "y"}
+  DEBUG: !input {name: DEBUG, default: "n"}
+
+recipe:
+  step:
+    run:
+      - cmd: echo 'The command has been executed'
+        apply:
+          - fn: run_if
+            args:
+              any:
+                - {var: $MODE, value: train}
+                - all:
+                    - {var: $GPU, value: y}
+                    - not: {var: $DEBUG, value: y}
 ```
 
 ### shard

@@ -158,3 +158,44 @@ def test_shard_errors():
 
     with pytest.raises(RecipeError):
         apply_shard(["a"], index=3, num=3)
+
+
+@pytest.mark.parametrize(
+    ("mode", "gpu", "debug", "expected"),
+    [
+        ("train", "n", "y", True),
+        ("eval", "y", "n", True),
+        ("eval", "y", "y", False),
+        ("eval", "n", "n", False)
+    ]
+)
+def test_run_if_combined(mode, gpu, debug, expected):
+    cmds = apply_run_if(
+        ["echo"],
+        any=[
+            {"var": mode, "value": "train"},
+            {
+                "all": [
+                    {"var": gpu, "value": ["y", "yes"]},
+                    {"not": {"var": debug, "value": "y"}}
+                ]
+            }
+        ]
+    )
+
+    assert cmds == (["echo"] if expected else [])
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        {},
+        {"var": "a"},
+        {"any": {"var": "a", "value": "a"}},
+        {"any": [], "all": []},
+        {"all": ["a"]}
+    ]
+)
+def test_run_if_invalid_condition(condition):
+    with pytest.raises(RecipeError):
+        apply_run_if(["echo"], **condition)

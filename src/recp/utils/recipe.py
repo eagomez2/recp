@@ -79,11 +79,17 @@ class Recipe:
 
     @staticmethod
     def expandall_recursive(
-            path: Any | list[Any],
+            path: Any | list[Any] | dict[str, Any],
             max_iters: int = 10
     ) -> Any:
         if isinstance(path, list):
             return [Recipe.expandall_recursive(p, max_iters) for p in path]
+
+        if isinstance(path, dict):
+            return {
+                k: Recipe.expandall_recursive(v, max_iters)
+                for k, v in path.items()
+            }
 
         if not isinstance(path, str):
             return path

@@ -482,26 +482,50 @@ def apply_match(
     return cmd_list
 
 
-def apply_run_if(
-        cmd_list: list[str],
-        var: str,
-        value: str | list[str]
-) -> list[str]:
-    """Conditionally run commands based on a variable's value.
+def is_condition_met(condition: dict) -> bool:
+    """Evaluates a condition passed to `run_if`.
+
+    Args:
+        condition (dict): Either a comparison with the keys `var` and `value`,
+            or a dict with a single `any`, `all` or `not` key containing other
+            condition(s).
+
+    Returns:
+        bool: `True` if the condition is met.
+    """
+    match condition:
+        case {"any": [*conditions]} if len(condition) == 1:
+            return any(is_condition_met(c) for c in conditions)
+
+        case {"all": [*conditions]} if len(condition) == 1:
+            return all(is_condition_met(c) for c in conditions)
+
+        case {"not": negated} if len(condition) == 1:
+            return not is_condition_met(negated)
+
+        case {"var": var, "value": value} if len(condition) == 2:
+            values = value if isinstance(value, list) else [value]
+            return var in [str(v) for v in values]
+
+        case _:
+            raise RecipeError(
+                f"Invalid condition {condition!r} passed to 'run_if'. It "
+                "should have either 'var' and 'value', or a single 'any' "
+                "(list), 'all' (list) or 'not' key"
+            )
+
+
+def apply_run_if(cmd_list: list[str], **condition) -> list[str]:
+    """Conditionally run commands based on the value of one or more variables.
 
     Args:
         cmd_list (list[str]): Input commands.
-        var (str): Variable to compare.
-        value (str | list[str]): Value(s) required to proceed.
-    
+        **condition: Condition required to proceed, see `is_condition_met`.
+
     Returns:
         list[str]: List of modified commands.
     """
-    if isinstance(value, list):
-        return cmd_list if var in (str(v) for v in value) else []
-    
-    else:
-        return cmd_list if var == str(value) else []
+    return cmd_list if is_condition_met(condition) else []
 
 
 def apply_shard(cmd_list: list[str], index: int, num: int) -> list[str]:

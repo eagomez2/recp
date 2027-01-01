@@ -674,48 +674,13 @@
                               },
                               {
                                 "type": "object",
-                                "description": "Keeps the command only if a variable has a given value.",
+                                "description": "Keeps the command only if a condition is met.",
                                 "properties": {
                                   "fn": {
                                     "const": "run_if"
                                   },
                                   "args": {
-                                    "type": "object",
-                                    "properties": {
-                                      "var": {
-                                        "type": [
-                                          "string",
-                                          "number",
-                                          "boolean"
-                                        ]
-                                      },
-                                      "value": {
-                                        "anyOf": [
-                                          {
-                                            "type": [
-                                              "string",
-                                              "number",
-                                              "boolean"
-                                            ]
-                                          },
-                                          {
-                                            "type": "array",
-                                            "items": {
-                                              "type": [
-                                                "string",
-                                                "number",
-                                                "boolean"
-                                              ]
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "var",
-                                      "value"
-                                    ],
-                                    "additionalProperties": false
+                                    "$ref": "#/definitions/condition"
                                   }
                                 },
                                 "required": [
@@ -839,5 +804,95 @@
   "required": [
     "recipe"
   ],
-  "additionalProperties": true
+  "additionalProperties": true,
+  "definitions": {
+    "condition": {
+      "description": "Condition used by run_if.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "var": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "var",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Met if at least one condition is met.",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/condition"
+              }
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Met if all conditions are met.",
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/condition"
+              }
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Met if the condition is not met.",
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/condition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
 }
