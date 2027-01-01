@@ -92,6 +92,25 @@ def test_prompt_constructor(write_recipe, capfd, monkeypatch):
     assert "[cat][2]\n" in capfd.readouterr().out
 
 
+def test_required_prompt(write_recipe, capfd, monkeypatch):
+    file = write_recipe(
+        "recipe:\n"
+        "  step:\n"
+        "    env:\n"
+        "      A: !prompt {message: A, required: true}\n"
+        "      B: !prompt {message: B, required: true, default: b}\n"
+        "      C: !prompt {message: C}\n"
+        "    run: ['echo \"[$A][$B][$C]\"']\n"
+    )
+    responses = iter(["", "  ", "a", "", ""])
+    monkeypatch.setattr("builtins.input", lambda _: next(responses))
+
+    assert run_recipe(file) == 0
+    captured = capfd.readouterr()
+    assert "[a][b][]\n" in captured.out
+    assert captured.err.count("'A' is required") == 2
+
+
 def test_prompt_without_input(write_recipe, monkeypatch):
     def no_input(_):
         raise EOFError

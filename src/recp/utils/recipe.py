@@ -182,6 +182,7 @@ class Recipe:
         map["message"] = str(map.get("message", ""))
         map["choices"] = map.get("choices")
         map["default"] = map.get("default")
+        map["required"] = map.get("required", False)
         map["__constructor__"] = "!prompt"
 
         # It should be a list of str
@@ -575,7 +576,13 @@ class Recipe:
                         )
 
                     else:
-                        env[k] = self._input(f"{v['message']}: ", var=k)
+                        while True:
+                            env[k] = self._input(f"{v['message']}: ", var=k)
+
+                            if env[k] != "" or not v["required"]:
+                                break
+
+                            print_error(f"A value for {k!r} is required")
 
         return env
 
@@ -1200,7 +1207,8 @@ class Recipe:
                 names.append(f"{k} (input: {v['name']}{required})")
 
             elif isinstance(v, dict) and v.get("__constructor__") == "!prompt":
-                names.append(f"{k} (prompt)")
+                required = ", required" if v.get("required") else ""
+                names.append(f"{k} (prompt{required})")
 
             else:
                 names.append(k)

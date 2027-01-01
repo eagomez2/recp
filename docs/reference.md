@@ -242,6 +242,22 @@ recipe:
 
 In this case, the option prefixed with a `*` in the prompt will be selected if the user presses enter without explicitly choosing another option.
 
+By default, pressing enter without typing anything is accepted as an empty value. Set the `required` key to `true` to ask again until a value is typed. If there is a `default`, pressing enter still selects it.
+
+```yaml
+recipe:
+  step:
+    env:
+      DATASET: !prompt
+        message: Dataset
+        required: true
+    run:
+      - echo 'Processing $DATASET'
+```
+
+!!! info
+    The `required` key of `!prompt` was introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
+
 Leading and trailing spaces are removed from the user response. If no input is available (e.g. when running in a batch job), the `default` value is used if there is one, otherwise `recp` stops with an error.
 
 ### !split constructor
