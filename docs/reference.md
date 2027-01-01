@@ -410,6 +410,52 @@ Summary: 1 step(s) completed, 0 failed, 0 not run
 
 A list of supported modifiers is provided below. You can also implement your own by adding it to the `src/recp/utils/apply.py` file.
 
+### add_suffix
+
+!!! info
+    This function was introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
+
+Replaces a token by a path after adding a suffix to its file name or to one of its folders.
+
+| Name     | Type   | Description                                                                 | Default |
+|----------|--------|-----------------------------------------------------------------------------|---------|
+| `token`  | `str`  | Token to be replaced.                                                       |         |
+| `path`   | `str`  | Path to be modified.                                                        |         |
+| `suffix` | `str`  | Suffix to add. In files, it is added before the extension.                  |         |
+| `n`      | `int`  | Component to modify, counted from the end of the path. `0` is the file, `1` its parent folder, and so on. | `0`     |
+
+Example:
+
+```yaml
+recipe:
+  step:
+    run:
+      - cmd: echo '__FILE__ and __DIR__'
+        apply:
+          - fn: add_suffix
+            args:
+              token: __FILE__
+              path: /data/clean/file.wav
+              suffix: _16k
+          - fn: add_suffix
+            args:
+              token: __DIR__
+              path: /data/clean/file.wav
+              suffix: _16k
+              n: 1
+```
+
+Result:
+
+```text
+/data/clean/file_16k.wav and /data/clean_16k/file.wav
+```
+
+If `path` ends in `/`, its last component is treated as a folder, so the suffix is added at the end (e.g. `data/v1.0/` becomes `data/v1.0_16k`).
+
+!!! note
+    The arguments of a modifier do not see the tokens replaced by other modifiers, so `path` cannot be a token of `dir_files`. To add a suffix to each file, use the optional tokens of [`dir_files`](#dir_files) instead, e.g. `out_16k/__REL_DIR__/__STEM___16k.wav`.
+
 ### basename
 Replaces a token by the basename of a given path.
 
@@ -878,6 +924,40 @@ recipe:
 ```
 
 When run as a SLURM array job with `sbatch --array=0-19`, each of the 20 jobs processes a different 1/20 of the files.
+
+### stem
+
+!!! info
+    This function was introduced in version `0.5.0`, so update your `minimum_required_version` if that key is present.
+
+Replaces a token by the basename of a given path without its extension. Only the last extension is removed, so `file.tar.gz` becomes `file.tar`.
+
+| Name     | Type   | Description                            |
+|----------|--------|----------------------------------------|
+| `token`  | `str`  | Token to be replaced.                  |
+| `path`   | `str`  | Path whose stem will be extracted.     |
+
+Example:
+
+```yaml
+recipe:
+  step:
+    run:
+      - cmd: echo 'The file name without extension is __STEM__'
+        apply:
+          - fn: stem
+            args:
+              token: __STEM__
+              path: /path/to/file.txt
+```
+
+Result:
+
+```text
+The file name without extension is file
+```
+
+To get the stem of each file in a folder, use the `stem_token` argument of [`dir_files`](#dir_files).
 
 ## Skipping existing outputs
 A `dict` command can contain a `skip_if_exists` key with one or more paths. The command is skipped if all of them exist. The same tokens replaced by the modifiers in `cmd` are also replaced in `skip_if_exists`, so each generated command can point to its own output. Relative paths are resolved from the `cwd` of the step.

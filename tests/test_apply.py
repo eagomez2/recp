@@ -1,17 +1,50 @@
 import pytest
 from recp.utils.apply import (
+    apply_add_suffix,
     apply_cartesian_product,
     apply_dir_files,
     apply_index,
     apply_match,
     apply_replace,
     apply_run_if,
-    apply_shard
+    apply_shard,
+    apply_stem
 )
 from recp.utils.exceptions import (
     LengthError,
     RecipeError
 )
+
+
+@pytest.mark.parametrize(
+    ("path", "n", "expected"),
+    [
+        ("/data/clean/file.wav", 0, "/data/clean/file_16k.wav"),
+        ("/data/clean/file.wav", 1, "/data/clean_16k/file.wav"),
+        ("/data/clean/file.wav", 2, "/data_16k/clean/file.wav"),
+        ("file.wav", 0, "file_16k.wav"),
+        ("data/v1.0/", 0, "data/v1.0_16k")
+    ]
+)
+def test_add_suffix(path, n, expected):
+    assert apply_add_suffix(
+        ["X", "echo X"],
+        token="X",
+        path=path,
+        suffix="_16k",
+        n=n
+    ) == [expected, f"echo {expected}"]
+
+
+@pytest.mark.parametrize("n", [-1, 2, 3])
+def test_add_suffix_out_of_range(n):
+    with pytest.raises(RecipeError):
+        apply_add_suffix(["X"], token="X", path="/a/b.c", suffix="_s", n=n)
+
+
+def test_stem():
+    assert apply_stem(["X"], token="X", path="/data/file.wav") == ["file"]
+    assert apply_stem(["X"], token="X", path="a.tar.gz") == ["a.tar"]
 
 
 def test_cartesian_product():

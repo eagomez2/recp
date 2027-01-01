@@ -2,6 +2,7 @@ import os
 import random
 from functools import reduce
 from itertools import product
+from pathlib import Path
 from datetime import datetime
 from .io import get_dir_files
 from .collections import make_list
@@ -9,6 +10,53 @@ from .exceptions import (
     LengthError,
     RecipeError
 )
+
+
+def apply_add_suffix(
+        cmd_list: list[str],
+        token: str,
+        path: str,
+        suffix: str,
+        n: int = 0
+) -> list[str]:
+    """Replaces a given token by a path after adding a suffix to one of its
+    components.
+
+    Args:
+        cmd_list (list[str]): Input commands.
+        token (str): The token within the command strings to be replaced.
+        path (str): File system path to be modified.
+        suffix (str): Suffix to add. In files, it is added before the
+            extension.
+        n (int): Component to modify, counted from the end of the path. `0` is
+            the file (or the last folder if `path` ends in `/`), `1` is its
+            parent folder, and so on.
+
+    Returns:
+        list[str]: List of modified commands.
+    """
+    parts = list(Path(path).parts)
+    idx = len(parts) - 1 - n
+
+    # NOTE: The root of an absolute path cannot have a suffix
+    if not 0 <= idx < len(parts) or parts[idx] == Path(path).anchor:
+        raise RecipeError(
+            f"'n' ({n}) passed to 'add_suffix' is out of range for path "
+            f"{path!r}"
+        )
+
+    stem, ext = parts[idx], ""
+
+    if n == 0 and not path.endswith(("/", os.sep)):
+        stem, ext = os.path.splitext(parts[idx])
+
+    parts[idx] = f"{stem}{suffix}{ext}"
+    new_path = os.path.join(*parts)
+
+    for cmd_idx, cmd in enumerate(cmd_list):
+        cmd_list[cmd_idx] = cmd.replace(token, new_path)
+
+    return cmd_list
 
 
 def apply_basename(
@@ -359,6 +407,30 @@ def apply_repeat(cmd_list: list[str], n: int) -> list[str]:
     return cmd_list * n
 
 
+def apply_stem(
+        cmd_list: list[str],
+        token: str,
+        path: str
+) -> list[str]:
+    """Replaces a given token by the basename of a given path without its
+    extension.
+
+    Args:
+        cmd_list (list[str]): Input commands.
+        token (str): The token within the command strings to be replaced.
+        path (str): File system path from which the stem will be extracted.
+
+    Returns:
+        list[str]: List of modified commands.
+    """
+    stem = os.path.splitext(os.path.basename(path))[0]
+
+    for cmd_idx, cmd in enumerate(cmd_list):
+        cmd_list[cmd_idx] = cmd.replace(token, stem)
+
+    return cmd_list
+
+
 def apply_match(
         cmd_list: list[str],
         var: str,
@@ -469,6 +541,7 @@ def get_apply_registry() -> dict:
     key of a recipe `.yaml` file.
     """
     return {
+        "add_suffix": apply_add_suffix,
         "basename": apply_basename,
         "cartesian_product": apply_cartesian_product,
         "date": apply_date,
@@ -483,4 +556,5 @@ def get_apply_registry() -> dict:
         "repeat": apply_repeat,
         "run_if": apply_run_if,
         "shard": apply_shard,
+        "stem": apply_stem,
     }

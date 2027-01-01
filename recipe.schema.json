@@ -130,6 +130,48 @@
                             "oneOf": [
                               {
                                 "type": "object",
+                                "description": "Replaces a token by a path after adding a suffix to its file name or to one of its folders.",
+                                "properties": {
+                                  "fn": {
+                                    "const": "add_suffix"
+                                  },
+                                  "args": {
+                                    "type": "object",
+                                    "properties": {
+                                      "token": {
+                                        "type": "string",
+                                        "description": "Token to be replaced."
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "suffix": {
+                                        "type": [
+                                          "string",
+                                          "number"
+                                        ]
+                                      },
+                                      "n": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "Component to modify, counted from the end of the path."
+                                      }
+                                    },
+                                    "required": [
+                                      "token",
+                                      "path",
+                                      "suffix"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "fn"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
                                 "description": "Replaces a token by the basename of a path.",
                                 "properties": {
                                   "fn": {
@@ -707,6 +749,36 @@
                                     "required": [
                                       "index",
                                       "num"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "fn"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "description": "Replaces a token by the basename of a path without its extension.",
+                                "properties": {
+                                  "fn": {
+                                    "const": "stem"
+                                  },
+                                  "args": {
+                                    "type": "object",
+                                    "properties": {
+                                      "token": {
+                                        "type": "string",
+                                        "description": "Token to be replaced."
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "token",
+                                      "path"
                                     ],
                                     "additionalProperties": false
                                   }
