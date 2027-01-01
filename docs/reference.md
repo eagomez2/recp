@@ -381,6 +381,7 @@ In this case:
 - The command in the `run` key is now a `dict`.
 - The `apply` key contains all modifiers to be applied. It is a `list` where each item is a `dict` with a `fn` key (the modifier function) and an `args` key (the arguments passed to the modifier).
 - When multiple modifiers are defined, they are applied sequentially: the output of one modifier becomes the input to the next.
+- All functions in the recipe are checked before running anything or prompting for any value. If one of them does not exist, `recp` stops with an error, even if its step is not selected.
 
 In this example, the `repeat` modifier will be applied to the command, causing it to be run multiple times, resulting in:
 

@@ -313,6 +313,30 @@ def test_invalid_recipes(write_recipe, content):
         Recipe(file=file).run(dry_run=True)
 
 
+def test_unknown_function_fails_before_prompts(
+        write_recipe,
+        capfd,
+        monkeypatch
+):
+    file = write_recipe(
+        "recipe:\n"
+        "  a:\n"
+        "    env:\n"
+        "      A: !prompt {message: A}\n"
+        "    run: [echo $A]\n"
+        "  b:\n"
+        "    run: [{cmd: echo, apply: [{fn: nope}]}]\n"
+    )
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("prompted"))
+
+    # Steps that are not selected are checked too
+    with pytest.raises(SystemExit):
+        run_recipe(file, step=["a"])
+
+    err = capfd.readouterr().err
+    assert "'nope'" in err and "'b'" in err and "'basename'" in err
+
+
 def test_show_does_not_run_anything(write_recipe, tmp_path, capfd):
     file = write_recipe(
         "env:\n"

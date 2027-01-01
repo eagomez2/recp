@@ -66,13 +66,13 @@ class Recipe:
         # Single timestamp shared by all !now constructors
         self._now = datetime.now()
 
+        # Cache apply registry
+        self._apply_registry = get_apply_registry()
+
         # Load and validate file structure
         self._data = self.load(self.file)
         self.validate_minimum_version_required(self._data)
         self.validate_keys(self._data)
-
-        # Cache apply registry
-        self._apply_registry = get_apply_registry()
 
         # Logs of parallel commands, created when the first one is run
         self._run_store = None
@@ -404,6 +404,16 @@ class Recipe:
                                 f"{name!r} should be a dict with a 'fn' key"
                             )
 
+                        if modifier["fn"] not in self._apply_registry:
+                            exit_error(
+                                f"Function {modifier['fn']!r} applied in "
+                                f"command #{cmd_idx} of step {name!r} not "
+                                "found. Available functions are: "
+                                + ", ".join(
+                                    f"{fn!r}" for fn in self._apply_registry
+                                )
+                            )
+
                 elif not isinstance(cmd, str):
                     exit_error(
                         f"Command #{cmd_idx} of step {name!r} is of type "
@@ -655,14 +665,7 @@ class Recipe:
                         modifiers = make_list(cmd.get("apply")) or []
 
                         for modifier in modifiers:
-                            fn = self._apply_registry.get(modifier["fn"], None)
-
-                            if fn is None:
-                                exit_error(
-                                    f"Function {modifier['fn']!r} applied in "
-                                    f"command #{cmd_idx} of step {step_name!r}"
-                                    " not found"
-                                )
+                            fn = self._apply_registry[modifier["fn"]]
 
                             # Solve modifier env variables
                             args = modifier.get("args") or {}
